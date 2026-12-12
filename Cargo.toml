@@ -1,0 +1,8 @@
+[package]
+name = "fingerprint-aidl-service"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "fingerprint_aidl_service"
+path = "src/main.rs"
