@@ -1,5 +1,6 @@
 mod ffi;
 mod service;
+mod vendor_hal;
 
 use std::ffi::CString;
 use std::ptr;
@@ -10,6 +11,7 @@ fn main() {
     unsafe {
         ffi::ABinderProcess_setThreadPoolMaxThreadCount(0);
     }
+    let _vendor = vendor_hal::VendorHal::load();
     let class = service::service_class();
     if class.is_null() {
         ffi::log(6, "AIBinder_Class_define failed");
