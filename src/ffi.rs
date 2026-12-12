@@ -31,6 +31,10 @@ pub type BinderDeathCallback = unsafe extern "C" fn(*mut c_void);
 
 pub type StringAllocator = unsafe extern "C" fn(*mut c_void, i32, *mut *mut c_char) -> bool;
 
+pub type ByteArrayAllocator = unsafe extern "C" fn(*mut c_void, i32, *mut *mut i8) -> bool;
+
+pub type IntArrayAllocator = unsafe extern "C" fn(*mut c_void, i32, *mut *mut i32) -> bool;
+
 #[link(name = "binder_ndk")]
 unsafe extern "C" {
     pub fn ABinderProcess_setThreadPoolMaxThreadCount(num_threads: u32);
@@ -77,6 +81,11 @@ unsafe extern "C" {
     pub fn AParcel_create() -> *mut AParcel;
     pub fn AParcel_delete(parcel: *mut AParcel);
     pub fn AParcel_readInt32(parcel: *const AParcel, value: *mut i32) -> i32;
+    pub fn AParcel_readInt32Array(
+        parcel: *const AParcel,
+        array_data: *mut c_void,
+        allocator: Option<IntArrayAllocator>,
+    ) -> i32;
     pub fn AParcel_readInt64(parcel: *const AParcel, value: *mut i64) -> i32;
     pub fn AParcel_readString(
         parcel: *const AParcel,
@@ -84,7 +93,19 @@ unsafe extern "C" {
         allocator: Option<StringAllocator>,
     ) -> i32;
     pub fn AParcel_readStrongBinder(parcel: *const AParcel, binder: *mut *mut AIBinder) -> i32;
+    pub fn AParcel_readByteArray(
+        parcel: *const AParcel,
+        array_data: *mut c_void,
+        allocator: Option<ByteArrayAllocator>,
+    ) -> i32;
     pub fn AParcel_readStatusHeader(parcel: *const AParcel, status: *mut *mut AStatus) -> i32;
+    pub fn AParcel_writeStrongBinder(parcel: *mut AParcel, binder: *mut AIBinder) -> i32;
+    pub fn AParcel_writeByteArray(parcel: *mut AParcel, array_data: *const i8, length: i32) -> i32;
+    pub fn AParcel_writeInt32Array(
+        parcel: *mut AParcel,
+        array_data: *const i32,
+        length: i32,
+    ) -> i32;
     pub fn AParcel_writeInt32(parcel: *mut AParcel, value: i32) -> i32;
     pub fn AParcel_writeInt64(parcel: *mut AParcel, value: i64) -> i32;
     pub fn AParcel_writeBool(parcel: *mut AParcel, value: bool) -> i32;
@@ -242,4 +263,146 @@ pub unsafe fn write_ok_status(parcel: *mut AParcel) -> i32 {
     let result = AParcel_writeStatusHeader(parcel, status);
     AStatus_delete(status);
     result
+}
+
+pub unsafe fn write_strong_binder(parcel: *mut AParcel, binder: *mut AIBinder) -> i32 {
+    AParcel_writeStrongBinder(parcel, binder)
+}
+
+pub unsafe fn write_int_array(parcel: *mut AParcel, values: &[i32]) -> i32 {
+    AParcel_writeInt32Array(parcel, values.as_ptr(), values.len() as i32)
+}
+
+pub unsafe fn write_byte_array(parcel: *mut AParcel, values: &[u8]) -> i32 {
+    AParcel_writeByteArray(parcel, values.as_ptr().cast(), values.len() as i32)
+}
+
+struct ByteBuffer {
+    bytes: Vec<u8>,
+    is_null: bool,
+}
+
+unsafe extern "C" fn allocate_byte_array(
+    context: *mut c_void,
+    length: i32,
+    output: *mut *mut i8,
+) -> bool {
+    if context.is_null() || output.is_null() {
+        return false;
+    }
+    let context = &mut *context.cast::<ByteBuffer>();
+    if length < 0 {
+        context.bytes.clear();
+        context.is_null = true;
+        *output = ptr::null_mut();
+        return true;
+    }
+    let length = length as usize;
+    context.bytes.clear();
+    if context.bytes.try_reserve_exact(length).is_err() {
+        return false;
+    }
+    context.bytes.resize(length, 0);
+    context.is_null = false;
+    *output = context.bytes.as_mut_ptr().cast();
+    true
+}
+
+pub unsafe fn read_byte_array(parcel: *const AParcel) -> Result<Option<Vec<u8>>, i32> {
+    let mut buffer = ByteBuffer {
+        bytes: Vec::new(),
+        is_null: false,
+    };
+    let status = AParcel_readByteArray(
+        parcel,
+        (&mut buffer as *mut ByteBuffer).cast(),
+        Some(allocate_byte_array),
+    );
+    if status != STATUS_OK {
+        return Err(status);
+    }
+    if buffer.is_null {
+        return Ok(None);
+    }
+    Ok(Some(buffer.bytes))
+}
+
+struct IntBuffer {
+    values: Vec<i32>,
+    is_null: bool,
+}
+
+unsafe extern "C" fn allocate_int_array(
+    context: *mut c_void,
+    length: i32,
+    output: *mut *mut i32,
+) -> bool {
+    if context.is_null() || output.is_null() {
+        return false;
+    }
+    let context = &mut *context.cast::<IntBuffer>();
+    if length < 0 {
+        context.values.clear();
+        context.is_null = true;
+        *output = ptr::null_mut();
+        return true;
+    }
+    let length = length as usize;
+    context.values.clear();
+    if context.values.try_reserve_exact(length).is_err() {
+        return false;
+    }
+    context.values.resize(length, 0);
+    context.is_null = false;
+    *output = context.values.as_mut_ptr();
+    true
+}
+
+pub unsafe fn read_int_array(parcel: *const AParcel) -> Result<Vec<i32>, i32> {
+    let mut buffer = IntBuffer {
+        values: Vec::new(),
+        is_null: false,
+    };
+    let status = AParcel_readInt32Array(
+        parcel,
+        (&mut buffer as *mut IntBuffer).cast(),
+        Some(allocate_int_array),
+    );
+    if status != STATUS_OK {
+        return Err(status);
+    }
+    if buffer.is_null {
+        return Ok(Vec::new());
+    }
+    Ok(buffer.values)
+}
+
+pub const FLAG_ONEWAY: u32 = 0x01;
+
+pub unsafe fn transact_oneway(
+    target: *mut AIBinder,
+    code: u32,
+    write: impl FnOnce(*mut AParcel) -> i32,
+) -> i32 {
+    let mut input: *mut AParcel = ptr::null_mut();
+    let mut status = AIBinder_prepareTransaction(target, &mut input);
+    if status != STATUS_OK {
+        return status;
+    }
+    status = write(input);
+    if status != STATUS_OK {
+        if !input.is_null() {
+            AParcel_delete(input);
+        }
+        return status;
+    }
+    let mut output: *mut AParcel = ptr::null_mut();
+    status = AIBinder_transact(target, code, &mut input, &mut output, FLAG_ONEWAY);
+    if !output.is_null() {
+        AParcel_delete(output);
+    }
+    if !input.is_null() {
+        AParcel_delete(input);
+    }
+    status
 }
