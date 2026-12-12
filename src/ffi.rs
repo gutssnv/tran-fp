@@ -120,7 +120,7 @@ pub fn log(priority: i32, message: &str) {
     unsafe {
         __android_log_print(
             priority,
-            b"gameoptHal\0".as_ptr().cast(),
+            b"fingerprintHal\0".as_ptr().cast(),
             b"%s\0".as_ptr().cast(),
             message.as_ptr(),
         );
