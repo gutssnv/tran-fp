@@ -5,6 +5,7 @@ use std::sync::OnceLock;
 const SERVICE_DESCRIPTOR: &[u8] = b"android.hardware.biometrics.fingerprint.IFingerprint\0";
 const INTERFACE_VERSION: i32 = 4;
 const INTERFACE_HASH: &str = "41a730a7a6b5aa9cebebce70ee5b5e509b0af6fb";
+const GET_SENSOR_PROPS_TRANSACTION: u32 = 1;
 const VERSION_TRANSACTION: u32 = 0x00ff_ffff;
 const HASH_TRANSACTION: u32 = 0x00ff_fffe;
 
@@ -38,6 +39,14 @@ unsafe extern "C" fn service_on_transact(
         return -22;
     }
     match code {
+        GET_SENSOR_PROPS_TRANSACTION => {
+            let status = ffi::write_ok_status(output);
+            if status != ffi::STATUS_OK {
+                return status;
+            }
+            // SensorProps[] kosong (belum ada sensor terdaftar)
+            ffi::write_i32(output, 0)
+        }
         VERSION_TRANSACTION => {
             let status = ffi::write_ok_status(output);
             if status != ffi::STATUS_OK {
