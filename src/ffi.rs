@@ -87,6 +87,9 @@ unsafe extern "C" {
     pub fn AParcel_readStatusHeader(parcel: *const AParcel, status: *mut *mut AStatus) -> i32;
     pub fn AParcel_writeInt32(parcel: *mut AParcel, value: i32) -> i32;
     pub fn AParcel_writeInt64(parcel: *mut AParcel, value: i64) -> i32;
+    pub fn AParcel_writeBool(parcel: *mut AParcel, value: bool) -> i32;
+    pub fn AParcel_writeByte(parcel: *mut AParcel, value: i8) -> i32;
+    pub fn AParcel_writeFloat(parcel: *mut AParcel, value: f32) -> i32;
     pub fn AParcel_writeString(parcel: *mut AParcel, value: *const c_char, length: i32) -> i32;
     pub fn AParcel_writeStatusHeader(parcel: *mut AParcel, status: *const AStatus) -> i32;
 
@@ -207,6 +210,18 @@ pub unsafe fn write_i32(parcel: *mut AParcel, value: i32) -> i32 {
 
 pub unsafe fn write_i64(parcel: *mut AParcel, value: i64) -> i32 {
     AParcel_writeInt64(parcel, value)
+}
+
+pub unsafe fn write_bool(parcel: *mut AParcel, value: bool) -> i32 {
+    AParcel_writeBool(parcel, value)
+}
+
+pub unsafe fn write_byte(parcel: *mut AParcel, value: i8) -> i32 {
+    AParcel_writeByte(parcel, value)
+}
+
+pub unsafe fn write_float(parcel: *mut AParcel, value: f32) -> i32 {
+    AParcel_writeFloat(parcel, value)
 }
 
 pub unsafe fn write_string(parcel: *mut AParcel, value: &str) -> i32 {
