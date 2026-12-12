@@ -1,5 +1,8 @@
+mod auth_token;
+mod callback;
 mod ffi;
 mod service;
+mod session;
 mod vendor_hal;
 
 use std::ffi::CString;
@@ -11,7 +14,13 @@ fn main() {
     unsafe {
         ffi::ABinderProcess_setThreadPoolMaxThreadCount(0);
     }
-    let _vendor = vendor_hal::VendorHal::load();
+    let vendor = vendor_hal::VendorHal::load();
+    if let Some(vendor) = &vendor {
+        if let Some(device) = vendor.open_device() {
+            session::set_device(device);
+            session::install_notify(device);
+        }
+    }
     let class = service::service_class();
     if class.is_null() {
         ffi::log(6, "AIBinder_Class_define failed");
